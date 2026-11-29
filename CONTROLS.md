@@ -79,15 +79,31 @@ Effects on an ongoing session remain untested; test only after start/stop trials
 - Request acceptance and physical achievement are different. There is no
   optimistic state, no stored phase target and no automatic control algorithm.
 
-## Pause/resume: pending, no entity
+## Button: Pause charging (experimental, 0.2.8)
 
-REST 2.5.0 offers no dedicated documented session-preserving pause/resume endpoint.
-A `maxCurrentOffered=0` profile might suspend charging, but its validity, session
-preservation and resumption semantics have not been established by our REST audit.
-We do not infer REST behavior from Modbus register 5004. No zero-current write is
-implemented and stop/start or availability are not relabeled pause/resume.
-This is the outstanding requested feature; it needs KEBA confirmation and a
-separately authorized physical test before exposing an entity.
+REST 2.5.0 offers no dedicated documented pause/resume endpoint. KEBA documents
+pause for Modbus only (register 5004, value 0: "suspends the charging session").
+The button applies the same idea over REST: it rewrites the single item of the
+baseline `chargepointmaxprofilezero` profile with `maxCurrentOffered=0`, using the
+same preflight (single wallbox, simple all-week profile, no phase setting), the
+same fresh-token write and the same profile readback as the current limit.
+
+- Resume is a normal current-limit write of 6-16 A. Nothing is remembered: the
+  previous limit is not restored automatically.
+- While paused, the current limit shows 0 A (the physical profile), and the
+  profile observation in diagnostics reads `paused`.
+- `0` is still rejected as a current-limit value; pausing is only this action.
+- Stop/start and availability are not relabeled pause/resume.
+
+**Status: verified once on the reference charger (2026-11-29, package 1.5.1,
+REST 2.5.0, Tesla Model 3, three-phase).** The write returned HTTP 200 and the
+profile read back 0; within about 10 s the state was SUSPENDED with 0 A offered,
+0 W, and the session still PWM_CHARGING/active. After about 95 s a 6 A limit
+write brought it to CHARGING again in about 12 s in the same session, with full
+power about 30 s after the write. Not verified: pauses longer than a couple of
+minutes, other vehicles, and the effect of `max_duration_charging_pause`. Any
+other writer of the current limit (a load controller) resumes charging, so it
+must be held back while a pause is wanted. The button stays disabled by default.
 
 ## Phase switching: mapped only
 

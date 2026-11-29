@@ -1,4 +1,4 @@
-"""Explicit start/stop actions. Never invoked by setup or polling."""
+"""Explicit start/stop/pause actions. Never invoked by setup or polling."""
 
 from homeassistant.components.button import ButtonEntity
 
@@ -7,7 +7,7 @@ from .entity import P40Entity
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(
-        [P40ChargingButton(entry.runtime_data, action) for action in ("start", "stop")]
+        [P40ChargingButton(entry.runtime_data, action) for action in ("start", "stop", "pause")]
     )
 
 

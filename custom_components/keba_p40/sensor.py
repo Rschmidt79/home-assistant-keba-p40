@@ -24,6 +24,7 @@ from homeassistant.const import (
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import P40ConfigEntry
+from .const import ERROR_STATES_TEXT
 from .entity import P40Entity
 
 PARALLEL_UPDATES = 0
@@ -45,6 +46,13 @@ SENSORS = (
         key="control_result", name="Control result", entity_category=EntityCategory.DIAGNOSTIC
     ),
     SensorEntityDescription(key="charging_state", name="Charging state"),
+    SensorEntityDescription(
+        key="error_code",
+        name="Error code",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(ERROR_STATES_TEXT),
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
     SensorEntityDescription(key="session_status", name="Session status"),
     SensorEntityDescription(
         key="session_token_id",
@@ -186,6 +194,8 @@ class P40Sensor(P40Entity, SensorEntity):
                 start_receipt=self.coordinator.control_receipts.get("start"),
                 stop_receipt=self.coordinator.control_receipts.get("stop"),
             )
+        if self._key == "error_code":
+            return dict(self.coordinator.data.live.get("error_details") or {})
         if self._key == "session_token_id":
             data = self.coordinator.data
             session = data.session

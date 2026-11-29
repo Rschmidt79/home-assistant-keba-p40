@@ -23,7 +23,7 @@ async def test_entities_reset_identity_availability_and_diagnostics(hass, mock_a
     entry.runtime_data = co
     sensors = {d.key: P40Sensor(co, d) for d in SENSORS}
     binaries = {d.key: P40BinarySensor(co, d) for d in BINARY_SENSORS}
-    assert len(sensors) == 30
+    assert len(sensors) == 31
     assert len(binaries) == 4
     assert sensors["total_energy"].native_value == 123.4567
     assert sensors["total_energy"].state_class == SensorStateClass.TOTAL_INCREASING

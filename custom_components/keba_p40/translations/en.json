@@ -67,6 +67,9 @@
       },
       "stop_charging": {
         "name": "Stop charging"
+      },
+      "pause_charging": {
+        "name": "Pause charging"
       }
     },
     "switch": {
@@ -164,6 +167,23 @@
       },
       "control_result": {
         "name": "Control result"
+      },
+      "error_code": {
+        "name": "Error code",
+        "state": {
+          "no_error": "No error",
+          "unknown_error": "Unknown error",
+          "internal_error": "Internal error",
+          "overcurrent": "Overcurrent",
+          "connector_lock_failure": "Connector lock failure",
+          "high_temperature": "High temperature (waiting)",
+          "power_meter_frozen": "Power meter frozen",
+          "session_inconsistency": "Session inconsistency",
+          "power_meter_failure": "Power meter failure",
+          "ground_failure": "Ground failure",
+          "power_switch_failure": "Power switch failure",
+          "ev_communication_error": "EV communication error"
+        }
       }
     },
     "binary_sensor": {

@@ -9,7 +9,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .api import ApiError
-from .const import ERROR_STATES, SESSION_STATES, STATES
+from .const import (
+    ERROR_LOCATIONS,
+    ERROR_NAMES,
+    ERROR_SEVERITIES,
+    ERROR_STATES,
+    SESSION_STATES,
+    STATES,
+)
 
 
 def number(value: Any, divisor: float = 1, *, signed: bool = False) -> float | None:
@@ -60,6 +67,61 @@ def config_number(values: dict[str, str], key: str, divisor: float = 1) -> float
     return number(raw, divisor)
 
 
+def decode_error_code(raw: Any) -> tuple[str | None, dict[str, Any]]:
+    """Decode v2Wallbox.errorCode into a stable name plus details.
+
+    The REST schema only says "string"; the layout is the one KEBA documents for
+    Modbus register 1006. Decimal and hexadecimal spellings are both accepted and
+    the one with a valid location/severity/reserved layout wins. Anything else is
+    reported as "unknown_error" with no guessed meaning.
+    """
+    if raw is None or isinstance(raw, bool):
+        return ("no_error" if raw is None else None), {}
+    if isinstance(raw, int):
+        candidates = [raw]
+    elif isinstance(raw, str):
+        value = raw.strip()
+        if len(value) > 20:
+            return "unknown_error", {}
+        if not value:
+            return "no_error", {}
+        candidates = []
+        hexadecimal = value[2:] if value[:2].lower() == "0x" else value
+        if value.isascii() and value.isdigit():
+            candidates.append(int(value))
+        try:
+            candidates.append(int(hexadecimal, 16))
+        except ValueError:
+            pass
+        if not candidates:
+            # Unrecognised spelling: keep a short, harmless excerpt for diagnosis.
+            safe = "".join(c for c in value if c.isascii() and (c.isalnum() or c in "_-"))
+            return "unknown_error", ({"raw": safe} if safe else {})
+    else:
+        return None, {}
+    if any(code == 0 for code in candidates):
+        return "no_error", {}
+    for code in candidates:
+        location, severity = code >> 28, (code >> 24) & 0xF
+        if (
+            0 < code <= 0xFFFFFFFF
+            and location in ERROR_LOCATIONS
+            and severity in ERROR_SEVERITIES
+            and (code >> 16) & 0xFF == 0
+        ):
+            specific = code & 0xFFFF
+            return ERROR_NAMES.get((location, specific), "unknown_error"), {
+                "code": code,
+                "hex": f"0x{code:08X}",
+                "location": ERROR_LOCATIONS[location],
+                "severity": ERROR_SEVERITIES[severity],
+                "specific_code": specific,
+            }
+    code = candidates[0]
+    details = {"code": code, "hex": f"0x{code:X}"} if 0 < code <= 0xFFFFFFFF else {}
+    return "unknown_error", details
+
+
 @dataclass(frozen=True)
 class P40Data:
     """Allowlisted normalized data; never credentials, JWT or raw auth state."""
@@ -93,6 +155,14 @@ def parse_wallbox(body: dict[str, Any]) -> dict[str, Any]:
         "safety_firmware": text(body.get("firmwareVersionSafety")),
         "authorization_enabled": boolean(body.get("authorizationEnabled")),
     }
+    # Observed 2026-11-29 (package 1.5.1): the field is omitted while there is no
+    # error. Without it, a known healthy state means "no_error" and an error state
+    # means an error whose code was not delivered; an unknown state stays unknown.
+    if "errorCode" in body:
+        result["error_code"], result["error_details"] = decode_error_code(body["errorCode"])
+    elif state:
+        result["error_code"] = "unknown_error" if state in ERROR_STATES else "no_error"
+        result["error_details"] = {}
     lines = meter.get("lines")
     if not isinstance(lines, list):
         lines = []

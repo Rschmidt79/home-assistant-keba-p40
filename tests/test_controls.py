@@ -242,7 +242,8 @@ async def test_single_box_guard_and_complex_profile(hass, mock_api):
 async def test_unavailable_control_and_unsupported_action(hass, mock_api):
     co = await make_coordinator(hass, mock_api)
     with pytest.raises(HomeAssistantError):
-        await co.async_control("pause")
+        await co.async_control("phase")
+    assert co.last_control["action"] == "unknown"
     co.async_set_update_error(ApiError("offline"))
     with pytest.raises(HomeAssistantError):
         await co.async_control("start")
@@ -354,7 +355,7 @@ async def test_actual_entry_reload_keeps_identity_and_never_controls(hass, mock_
             e.unique_id: e.entity_id
             for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
         }
-        assert before == after and len(after) == 38
+        assert before == after and len(after) == 40
         mock_api.control.assert_not_called()
         assert await hass.config_entries.async_unload(entry.entry_id)
 
@@ -378,3 +379,76 @@ def test_invalid_or_future_profile_validity_is_rejected(start):
     profile["validFrom"] = start
     with pytest.raises(ApiError):
         profile_current(profile)
+
+
+async def test_pause_writes_zero_to_the_baseline_and_resume_is_a_current_write(hass, mock_api):
+    from custom_components.keba_p40.button import P40ChargingButton
+
+    co = await make_coordinator(hass, mock_api)
+    get = mock_api.get.side_effect
+    profile_ma = 16000
+    writes = []
+
+    async def control(path, payload=None):
+        nonlocal profile_ma
+        assert path == PROFILE_PATH
+        item = payload["profileItems"][0]
+        assert item["startTime"] == "00:00:00" and item["stopTime"] == "24:00:00"
+        assert set(item["daysOfWeek"]) == DAYS and "numberOfPhases" not in item
+        profile_ma = item["maxCurrentOffered"]
+        writes.append(profile_ma)
+        return {"acceptStatus": "ACCEPTED"}
+
+    async def read(path):
+        if path == PROFILE_PATH:
+            return baseline(profile_ma)
+        return await get(path)
+
+    mock_api.control = AsyncMock(side_effect=control)
+    mock_api.get.side_effect = read
+    button = P40ChargingButton(co, "pause")
+    assert button.unique_id == "12345678_pause_charging"
+    assert button.entity_registry_enabled_default is False
+    await button.async_press()
+    assert writes == [0]
+    assert co.last_control["action"] == "pause" and co.last_control["outcome"] == "accepted"
+    # Physical readback only: the limit shows the profile, not a remembered wish.
+    assert co.data.configuration["charging_current_limit"] == 0
+    await co.async_control("current", 8)
+    assert writes == [0, 8000]
+    assert co.data.configuration["charging_current_limit"] == 8
+    # 0 stays invalid as a current: pausing is only the explicit action.
+    with pytest.raises(HomeAssistantError):
+        await co.async_control("current", 0)
+    assert writes == [0, 8000]
+
+
+async def test_pause_respects_guards_and_reports_rejection(hass, mock_api):
+    co = await make_coordinator(hass, mock_api)
+    get = mock_api.get.side_effect
+
+    async def complex_profile(path):
+        if path == PROFILE_PATH:
+            profile = baseline()
+            profile["items"][0]["numberOfPhases"] = 1
+            return profile
+        return await get(path)
+
+    mock_api.control = AsyncMock()
+    mock_api.get.side_effect = complex_profile
+    with pytest.raises(HomeAssistantError):
+        await co.async_control("pause")
+    mock_api.control.assert_not_called()
+    assert co.last_control["outcome"] == "failed_before_write"
+
+    async def unconfirmed(path):
+        if path == PROFILE_PATH:
+            return baseline(16000)  # charger kept 16 A although the write was accepted
+        return await get(path)
+
+    mock_api.get.side_effect = unconfirmed
+    mock_api.control = AsyncMock(return_value={"acceptStatus": "ACCEPTED"})
+    with pytest.raises(HomeAssistantError):
+        await co.async_control("pause")
+    assert mock_api.control.await_count == 1
+    assert co.last_control["outcome"] != "accepted"
