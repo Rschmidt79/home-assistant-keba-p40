@@ -79,7 +79,7 @@ class P40Coordinator(DataUpdateCoordinator[P40Data]):
                 attempt_id=uuid4().hex,
                 attempted_at=time.time(),
                 action=action
-                if action in {"start", "stop", "current", "enable", "disable"}
+                if action in {"start", "stop", "current", "pause", "enable", "disable"}
                 else "unknown",
                 outcome="attempted",
                 accepted=False,
@@ -189,9 +189,12 @@ class P40Coordinator(DataUpdateCoordinator[P40Data]):
                 }
                 try:
                     limit = profile_current(profile)
-                    config["charging_current_limit"] = limit if 6 <= limit <= 16 else None
+                    # 0 A is the paused baseline (see CONTROLS.md); it must stay
+                    # visible so the limit entity can be used to resume.
+                    known = limit == 0 or 6 <= limit <= 16
+                    config["charging_current_limit"] = limit if known else None
                     self.profile_observation["outcome"] = (
-                        "accepted" if 6 <= limit <= 16 else "out_of_range"
+                        "paused" if limit == 0 else "accepted" if known else "out_of_range"
                     )
                 except ApiError:
                     pass

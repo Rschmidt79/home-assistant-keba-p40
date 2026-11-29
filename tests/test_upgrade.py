@@ -76,7 +76,7 @@ async def test_existing_install_retains_identity_settings_and_controls(
             assert dict(entry.options) == {"retained_user_option": "unchanged"}
             assert entry.unique_id == "12345678" and entry.version == 2
             current = er.async_entries_for_config_entry(registry, entry.entry_id)
-            assert len(current) == 38
+            assert len(current) == 40
             assert set(before).issubset({r.unique_id for r in current})
             for r in current:
                 if r.unique_id in before:

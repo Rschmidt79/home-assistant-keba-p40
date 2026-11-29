@@ -67,6 +67,9 @@
       },
       "stop_charging": {
         "name": "Stop opladning"
+      },
+      "pause_charging": {
+        "name": "Pause opladning"
       }
     },
     "switch": {
@@ -164,6 +167,23 @@
       },
       "control_result": {
         "name": "Kommandokvittering"
+      },
+      "error_code": {
+        "name": "Fejlkode",
+        "state": {
+          "no_error": "Ingen fejl",
+          "unknown_error": "Ukendt fejl",
+          "internal_error": "Intern fejl",
+          "overcurrent": "Overstrøm",
+          "connector_lock_failure": "Fejl i stiklås",
+          "high_temperature": "Høj temperatur (venter)",
+          "power_meter_frozen": "Måler står stille",
+          "session_inconsistency": "Uoverensstemmelse i session",
+          "power_meter_failure": "Målerfejl",
+          "ground_failure": "Jordfejl",
+          "power_switch_failure": "Fejl i effektafbryder",
+          "ev_communication_error": "Kommunikationsfejl med bilen"
+        }
       }
     },
     "binary_sensor": {

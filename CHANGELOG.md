@@ -1,3 +1,18 @@
+# 0.2.8
+
+- New diagnostic sensor "Error code": decodes `errorCode` from the wallbox REST
+  response into a named error (ground failure, high temperature, overcurrent, ...)
+  with location, severity and the raw code as attributes. Layout and names follow
+  KEBA's Modbus TCP Programmers Guide V1.04 (register 1006). Codes that do not fit
+  the documented layout are shown as "Unknown error", never guessed.
+- New button "Pause charging" (disabled by default, experimental): writes 0 A to
+  the same baseline profile the current limit uses. Resume by setting the current
+  limit to 6-16 A. Verified once on the reference charger: see CONTROLS.md.
+- The wallbox omits `errorCode` while healthy; a known non-error state without
+  the field is reported as "No error".
+- A 0 A baseline profile is now shown as 0 on the current limit instead of making
+  the entity unavailable, so a paused charger can be resumed from Home Assistant.
+
 # 0.2.7
 
 - The username field defaults to `admin`, the REST username of the reference P40.

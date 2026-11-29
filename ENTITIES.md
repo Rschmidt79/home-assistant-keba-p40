@@ -3,7 +3,8 @@
 Unique IDs retain `{serial}_{key}`; for this device the prefix is `12345678_`.
 One device has identifier `(keba_p40, serial)`. Entity IDs/friendly names are not
 stable identifiers. All 33 monitoring entities from 0.2.4 retain their unique IDs. Version 0.2.5 adds
-one enabled control-result diagnostic sensor (34 monitoring entities total).
+one enabled control-result diagnostic sensor (34 monitoring entities total). Version 0.2.8
+adds the error-code sensor (35) and a disabled pause button.
 The four existing controls are registered disabled; enable explicitly to instantiate.
 All entities use coordinator availability, and missing measurements are unavailable.
 
@@ -20,6 +21,7 @@ fields. The baseline-profile cap has also been exercised on the reference charge
 | Error / error | binary_sensor, problem | W.state in RECOVER_FROM_ERROR/UNRECOVERABLE_ERROR/DEGRADED | Error-state indicator, not raw error code |
 | Control result / control_result | diagnostic sensor | Latest explicit control outcome | Sanitized per-action receipts and physical-feedback status; none before any command |
 | Charging state / charging_state | sensor | W.state | Known KEBA enum, unknown enum unavailable |
+| Error code / error_code | diagnostic sensor, enum | W.errorCode decoded per KEBA Modbus guide register 1006 | no_error, named error or unknown_error; attributes code/hex/location/severity; unavailable if the field is absent |
 | Session token ID / session_token_id | sensor | S.tokenId | Opaque authorizing tag ID; session scope/status attributes; unavailable if absent; disabled by default (opt-in, IDs reach history/recorder) |
 | Session status / session_status | sensor | S.status | INITIATED/PWM_CHARGING/BLOCKED/CLOSED |
 | Active power / active_power | sensor, W, measurement | W.meter.totalActivePower / 1000 | Measured mW→W |
@@ -50,6 +52,7 @@ fields. The baseline-profile cap has also been exercised on the reference charge
 | Failsafe timeout / failsafe_timeout | diagnostic sensor, s | C.modbus.modbus_failsafe_timeout | Modbus failsafe timeout, audit 30 s |
 | Charging current limit / charging_current_limit | number, A, config, disabled | GET baseline profile.items[0].maxCurrentOffered / 1000 | Observed profile cap; 6–16 A control, not load budget |
 | Start charging / start_charging | button, disabled | POST …/start-charging | Explicit action; feedback from W/S |
+| Pause charging / pause_charging | button, disabled | POST baseline profile with maxCurrentOffered=0 | Experimental, not physically verified; resume = current limit 6–16 A |
 | Stop charging / stop_charging | button, disabled | POST …/stop-charging | Explicit action; not reversible pause |
 | Charging availability / charging_availability | switch, config, disabled | W.state / POST …/change-availability | Operational available/out-of-order, not pause |
 

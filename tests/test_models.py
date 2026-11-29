@@ -152,3 +152,57 @@ def test_malformed_session_end_is_not_an_open_session(payloads):
     session = parse_sessions(payloads["sessions"], "12345678")
     assert session["session_end"] is None
     assert session["session_end_absent"] is False
+
+
+@pytest.mark.parametrize(
+    ("raw", "name", "location", "severity"),
+    [
+        (822083586, "ground_failure", "safety", "normal"),
+        ("822083586", "ground_failure", "safety", "normal"),
+        ("0x32000002", "ground_failure", "safety", "system"),
+        ("33000005", "ev_communication_error", "safety", "critical"),
+        ("285212675", "connector_lock_failure", "baseio", "normal"),
+        ("0x22000002", "power_meter_failure", "metering", "system"),
+        ("0x11000004", "high_temperature", "baseio", "normal"),
+        ("0x1100FFFF", "unknown_error", "baseio", "normal"),
+    ],
+)
+def test_error_code_decoding(raw, name, location, severity):
+    from custom_components.keba_p40.models import decode_error_code
+
+    state, details = decode_error_code(raw)
+    assert state == name
+    assert details["location"] == location and details["severity"] == severity
+    assert details["hex"].startswith("0x") and details["code"] == int(details["hex"], 16)
+
+
+@pytest.mark.parametrize("raw", [None, "", "  ", "0", 0, "0x0", "00000000"])
+def test_error_code_absent_means_no_error(raw):
+    from custom_components.keba_p40.models import decode_error_code
+
+    assert decode_error_code(raw) == ("no_error", {})
+
+
+def test_error_code_unknown_shapes_are_never_guessed(payloads):
+    from custom_components.keba_p40.const import ERROR_STATES_TEXT
+    from custom_components.keba_p40.models import decode_error_code
+
+    assert decode_error_code("NO_ERROR!") == ("unknown_error", {"raw": "NO_ERROR"})
+    assert decode_error_code("x" * 21) == ("unknown_error", {})
+    assert decode_error_code("0x41000001")[0] == "unknown_error"  # location 4 is undocumented
+    assert decode_error_code("0x11010001")[0] == "unknown_error"  # reserved byte set
+    assert decode_error_code(True) == (None, {})
+    assert decode_error_code(["x"]) == (None, {})
+    for raw in ("0x31000002", "junk", None):
+        assert decode_error_code(raw)[0] in ERROR_STATES_TEXT
+    # A body without the field stays unknown; with it the sensor gets a value.
+    body = dict(payloads["wallbox"])
+    body.pop("errorCode", None)
+    # The charger omits the field while healthy; the state decides what that means.
+    assert parse_wallbox(body)["error_code"] == "no_error"
+    assert parse_wallbox({**body, "state": "DEGRADED"})["error_code"] == "unknown_error"
+    assert "error_code" not in parse_wallbox({**body, "state": "NOT_A_STATE"})
+    assert parse_wallbox({**body, "errorCode": None})["error_code"] == "no_error"
+    parsed = parse_wallbox({**body, "errorCode": "0x31000002"})
+    assert parsed["error_code"] == "ground_failure"
+    assert parsed["error_details"]["severity"] == "normal"

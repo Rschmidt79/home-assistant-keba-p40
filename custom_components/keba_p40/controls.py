@@ -1,4 +1,7 @@
-"""Documented control contracts. No automatic control or phase switching."""
+"""Documented control contracts. No automatic control or phase switching.
+
+Pause is the one exception to "documented": see CONTROLS.md.
+"""
 
 from __future__ import annotations
 
@@ -86,9 +89,14 @@ async def execute_control(coordinator, action: str, current: float | None) -> No
     try:
         if not coordinator.last_update_success:
             raise ApiError("P40 state is unavailable")
-        if action == "current":
-            maximum = coordinator.data.live.get("maximum_current")
-            ma = validate_current(current, maximum)
+        if action in ("current", "pause"):
+            # Pause = the same baseline profile with 0 mA offered. The session is
+            # expected to stay open (SUSPENDED); writing a 6..16 A limit resumes.
+            if action == "pause":
+                ma = 0
+            else:
+                maximum = coordinator.data.live.get("maximum_current")
+                ma = validate_current(current, maximum)
             # Baseline is charge-point-wide: require exactly this one wallbox.
             boxes = await api.get("/v2/wallboxes")
             if (
