@@ -355,7 +355,7 @@ async def test_actual_entry_reload_keeps_identity_and_never_controls(hass, mock_
             e.unique_id: e.entity_id
             for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
         }
-        assert before == after and len(after) == 40
+        assert before == after and len(after) == 41
         mock_api.control.assert_not_called()
         assert await hass.config_entries.async_unload(entry.entry_id)
 
@@ -452,3 +452,155 @@ async def test_pause_respects_guards_and_reports_rejection(hass, mock_api):
         await co.async_control("pause")
     assert mock_api.control.await_count == 1
     assert co.last_control["outcome"] != "accepted"
+
+
+def missing_profile_charger(mock_api, profiles, maximum=None):
+    """A charger answering 404 for the baseline until a write creates it."""
+    get, wallbox = mock_api.get.side_effect, mock_api.wallbox.side_effect
+    state = {"ma": None, "writes": []}
+
+    async def read(path):
+        if path == PROFILE_PATH:
+            if state["ma"] is None:
+                raise ApiError("P40 data HTTP 404", status=404)
+            return baseline(state["ma"])
+        if path == "/v2/profiles":
+            if isinstance(profiles, Exception):
+                raise profiles
+            return profiles
+        return await get(path)
+
+    async def control(path, payload=None):
+        assert path == PROFILE_PATH
+        state["writes"].append(payload)
+        state["ma"] = payload["profileItems"][0]["maxCurrentOffered"]
+        return baseline(state["ma"])
+
+    async def box(serial):
+        return {**wallbox(serial), **({"maxCurrent": maximum} if maximum else {})}
+
+    mock_api.get.side_effect = read
+    mock_api.control = AsyncMock(side_effect=control)
+    mock_api.wallbox.side_effect = box
+    return state
+
+
+SYSTEM_ONLY = {"profiles": [{"name": "Max", "profilePurpose": "MAX_AVAILABLE_CURRENT"}]}
+
+
+@pytest.mark.parametrize("maximum,expected", [(16000, 16), (32000, 16), (10000, 10)])
+async def test_create_profile_only_when_missing(hass, mock_api, maximum, expected):
+    from custom_components.keba_p40.button import P40CreateProfileButton
+    from custom_components.keba_p40.number import P40CurrentLimit
+
+    state = missing_profile_charger(mock_api, SYSTEM_ONLY, maximum)
+    co = await make_coordinator(hass, mock_api)
+    button, number = P40CreateProfileButton(co), P40CurrentLimit(co)
+    assert button.unique_id == "12345678_create_current_limit_profile"
+    assert button.entity_registry_enabled_default is False
+    assert button.available and not number.available
+    assert state["writes"] == []  # setup and polling never create it
+
+    await button.async_press()
+    assert state["writes"] == [
+        {
+            "profileItems": [
+                {
+                    "startTime": "00:00:00",
+                    "stopTime": "24:00:00",
+                    "daysOfWeek": [
+                        "MONDAY",
+                        "TUESDAY",
+                        "WEDNESDAY",
+                        "THURSDAY",
+                        "FRIDAY",
+                        "SATURDAY",
+                        "SUNDAY",
+                    ],
+                    "maxCurrentOffered": expected * 1000,
+                }
+            ]
+        }
+    ]
+    assert co.last_control["action"] == "create_profile"
+    assert co.last_control["outcome"] == "accepted"
+    assert number.available and number.native_value == expected
+    assert not button.available
+
+    # A second press is refused and cannot reset a limit chosen meanwhile.
+    await co.async_control("current", 7)
+    with pytest.raises(HomeAssistantError, match="already exists"):
+        await button.async_press()
+    assert len(state["writes"]) == 2 and number.native_value == 7
+
+
+@pytest.mark.parametrize(
+    "profiles,message",
+    [
+        (
+            {
+                "profiles": [
+                    {
+                        "name": "secret-portal-name",
+                        "profilePurpose": "CHARGE_POINT_MAX_PROFILE",
+                        "stackLevel": 3,
+                        "active": False,
+                    }
+                ]
+            },
+            "another charge point maximum profile",
+        ),
+        ({}, "control failed"),
+        ({"profiles": None}, "control failed"),
+        ({"profiles": [{"name": "no purpose"}]}, "control failed"),
+        (ApiError("P40 data HTTP 404", status=404), "HTTP 404"),
+        (ApiError("P40 data HTTP 500", status=500), "HTTP 500"),
+    ],
+)
+async def test_create_profile_refuses_conflicts_and_unknown_lists(
+    hass, mock_api, profiles, message
+):
+    state = missing_profile_charger(mock_api, profiles)
+    co = await make_coordinator(hass, mock_api)
+    with pytest.raises(HomeAssistantError, match=message) as error:
+        await co.async_control("create_profile")
+    assert "secret-portal-name" not in str(error.value)
+    assert state["writes"] == []
+    assert co.last_control["outcome"] == "failed_before_write"
+
+
+async def test_create_profile_needs_a_real_404_and_a_single_wallbox(hass, mock_api):
+    state = missing_profile_charger(mock_api, SYSTEM_ONLY)
+    co = await make_coordinator(hass, mock_api)
+    read = mock_api.get.side_effect
+    failing = {}
+
+    async def get(path):
+        if path in failing:
+            value = failing[path]
+            if isinstance(value, Exception):
+                raise value
+            return value
+        return await read(path)
+
+    mock_api.get.side_effect = get
+    for path, value in (
+        (PROFILE_PATH, ApiError("P40 data HTTP 500", status=500)),
+        (PROFILE_PATH, {"items": []}),
+        ("/v2/wallboxes", {"wallboxes": [{"serialNumber": "12345678"}, {"serialNumber": "2"}]}),
+    ):
+        failing.clear()
+        failing[path] = value
+        with pytest.raises(HomeAssistantError):
+            await co.async_control("create_profile")
+        failing.clear()
+        await co.async_refresh()
+    assert state["writes"] == []
+
+
+async def test_profile_list_is_read_only_on_the_allowlist(control_client):
+    with aioresponses() as mock:
+        mock.post(f"{BASE}/v2/profiles", payload={})
+        with pytest.raises(ApiError, match="allowlist"):
+            await control_client._request("POST", "/v2/profiles", payload={})
+        assert not mock.requests

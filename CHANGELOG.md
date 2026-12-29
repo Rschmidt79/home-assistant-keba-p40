@@ -1,3 +1,13 @@
+# Unreleased
+
+- New button "Create current limit profile" (disabled by default): on a charger that
+  answers 404 for the baseline profile, it creates the all-day profile the current
+  limit edits, at the charger's maximum but at most 16 A. A charger that can deliver
+  more is therefore limited to 16 A. It refuses if any charge point maximum profile
+  already exists. Not verified on a P40 Pro or with an OCPP backend (#7).
+- The login error now names the `admin` username and the password of the charger's
+  local web page instead of "KEBA credentials" (#6).
+
 # 0.2.8
 
 - New diagnostic sensor "Error code": decodes `errorCode` from the wallbox REST

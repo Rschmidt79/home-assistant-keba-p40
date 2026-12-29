@@ -79,7 +79,8 @@ class P40Coordinator(DataUpdateCoordinator[P40Data]):
                 attempt_id=uuid4().hex,
                 attempted_at=time.time(),
                 action=action
-                if action in {"start", "stop", "current", "pause", "enable", "disable"}
+                if action
+                in {"start", "stop", "current", "pause", "create_profile", "enable", "disable"}
                 else "unknown",
                 outcome="attempted",
                 accepted=False,

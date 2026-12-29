@@ -41,7 +41,7 @@
       }
     },
     "error": {
-      "invalid_auth": "Authentication rejected. Check your KEBA credentials.",
+      "invalid_auth": "Login afvist. Brug brugernavnet admin (ikke en e-mailadresse) og adgangskoden til laderens egen lokale webside, ikke adgangskoden til din KEBA-konto.",
       "access_denied": "Login lykkedes, men kontoen har ikke adgang til P40'ens REST-API. Prøv en anden KEBA-bruger (fx administratoren).",
       "cannot_connect": "Cannot connect to the P40. Check network, HTTPS port and certificate settings.",
       "wrong_device": "The serial number does not match the configured or discovered device.",
@@ -70,6 +70,9 @@
       },
       "pause_charging": {
         "name": "Pause opladning"
+      },
+      "create_current_limit_profile": {
+        "name": "Opret strømgrænse-profil"
       }
     },
     "switch": {

@@ -11,11 +11,13 @@ from typing import Any
 
 from homeassistant.exceptions import HomeAssistantError
 
-from .api import ApiError, CannotConnect, InvalidAuth, WrongDevice
+from .api import ApiError, CannotConnect, ControlRefused, InvalidAuth, WrongDevice
 from .diagnostics import safe_request
 
+PROFILES_PATH = "/v2/profiles"
 PROFILE_PATH = "/v2/profiles/chargepointmaxprofilezero"
-DAYS = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"}
+WEEK = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+DAYS = set(WEEK)
 
 
 def validate_current(value: Any, maximum: float | None = 16) -> int:
@@ -80,6 +82,27 @@ def profile_current(body: Any) -> float:
     return value / 1000
 
 
+async def require_no_charge_point_profile(api) -> None:
+    """Creating must never replace or compete with a profile someone else made."""
+    try:
+        await api.get(PROFILE_PATH)
+    except ApiError as err:
+        if err.status != 404:
+            raise
+    else:
+        raise ControlRefused("a baseline profile already exists")
+    # A backend may manage the charger with another name or stack level.
+    body = await api.get(PROFILES_PATH)
+    profiles = body.get("profiles") if isinstance(body, dict) else None
+    if not isinstance(profiles, list) or not all(
+        isinstance(profile, dict) and isinstance(profile.get("profilePurpose"), str)
+        for profile in profiles
+    ):
+        raise ApiError("Invalid profile list response")
+    if any(profile["profilePurpose"] == "CHARGE_POINT_MAX_PROFILE" for profile in profiles):
+        raise ControlRefused("another charge point maximum profile exists, possibly from OCPP")
+
+
 async def execute_control(coordinator, action: str, current: float | None) -> None:
     """Accepted command is followed by physical reads; never cache a wish."""
     api, serial = coordinator.api, coordinator.serial
@@ -89,13 +112,16 @@ async def execute_control(coordinator, action: str, current: float | None) -> No
     try:
         if not coordinator.last_update_success:
             raise ApiError("P40 state is unavailable")
-        if action in ("current", "pause"):
+        if action in ("current", "pause", "create_profile"):
             # Pause = the same baseline profile with 0 mA offered. The session is
             # expected to stay open (SUSPENDED); writing a 6..16 A limit resumes.
+            maximum = coordinator.data.live.get("maximum_current")
             if action == "pause":
                 ma = 0
+            elif action == "create_profile":
+                # Highest value the limit entity supports, never a remembered wish.
+                ma = validate_current(None if maximum is None else min(16, maximum), maximum)
             else:
-                maximum = coordinator.data.live.get("maximum_current")
                 ma = validate_current(current, maximum)
             # Baseline is charge-point-wide: require exactly this one wallbox.
             boxes = await api.get("/v2/wallboxes")
@@ -106,9 +132,18 @@ async def execute_control(coordinator, action: str, current: float | None) -> No
                 or boxes["wallboxes"][0].get("serialNumber") != serial
             ):
                 raise ApiError("Current control requires a single-wallbox installation")
-            existing = await api.get(PROFILE_PATH)
-            profile_current(existing)
-            item = dict(existing["items"][0])
+            if action == "create_profile":
+                await require_no_charge_point_profile(api)
+                # No numberOfPhases: KEBA then issues no phase toggle.
+                item = {
+                    "startTime": "00:00:00",
+                    "stopTime": "24:00:00",
+                    "daysOfWeek": list(WEEK),
+                }
+            else:
+                existing = await api.get(PROFILE_PATH)
+                profile_current(existing)
+                item = dict(existing["items"][0])
             item["maxCurrentOffered"] = ma
             await api.control(PROFILE_PATH, {"profileItems": [item]})
             confirmed = profile_current(await api.get(PROFILE_PATH))
@@ -136,6 +171,7 @@ async def execute_control(coordinator, action: str, current: float | None) -> No
             CannotConnect: "transport",
             InvalidAuth: "authentication",
             WrongDevice: "identity",
+            ControlRefused: "refused",
             ApiError: "protocol",
         }.get(type(err), "protocol")
         status = err.status if type(err.status) is int and 100 <= err.status <= 599 else None
@@ -172,6 +208,9 @@ async def execute_control(coordinator, action: str, current: float | None) -> No
         detail += f"; phase={diagnostic['phase']}; subtype={diagnostic['subtype']}"
         if diagnostic["elapsed_ms"] is not None:
             detail += f"; elapsed_ms={diagnostic['elapsed_ms']}"
+        if isinstance(err, ControlRefused):
+            # The only exception text ever shown: a fixed literal from this module.
+            raise HomeAssistantError(f"KEBA control refused: {err}; nothing was changed") from None
         raise HomeAssistantError(
             f"KEBA control failed ({detail}); inspect refreshed physical state"
         ) from None

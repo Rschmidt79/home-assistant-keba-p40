@@ -4,7 +4,8 @@ Unique IDs retain `{serial}_{key}`; for this device the prefix is `12345678_`.
 One device has identifier `(keba_p40, serial)`. Entity IDs/friendly names are not
 stable identifiers. All 33 monitoring entities from 0.2.4 retain their unique IDs. Version 0.2.5 adds
 one enabled control-result diagnostic sensor (34 monitoring entities total). Version 0.2.8
-adds the error-code sensor (35) and a disabled pause button.
+adds the error-code sensor (35) and a disabled pause button. The next version adds a
+disabled button that creates a missing current limit profile.
 The four existing controls are registered disabled; enable explicitly to instantiate.
 All entities use coordinator availability, and missing measurements are unavailable.
 
@@ -53,6 +54,7 @@ fields. The baseline-profile cap has also been exercised on the reference charge
 | Charging current limit / charging_current_limit | number, A, config, disabled | GET baseline profile.items[0].maxCurrentOffered / 1000 | Observed profile cap; 6–16 A control, not load budget |
 | Start charging / start_charging | button, disabled | POST …/start-charging | Explicit action; feedback from W/S |
 | Pause charging / pause_charging | button, disabled | POST baseline profile with maxCurrentOffered=0 | Experimental, not physically verified; resume = current limit 6–16 A |
+| Create current limit profile / create_current_limit_profile | button, config, disabled | POST baseline profile at min(16 A, W.maxCurrent) | Only when the profile is missing; not verified on P40 Pro/OCPP |
 | Stop charging / stop_charging | button, disabled | POST …/stop-charging | Explicit action; not reversible pause |
 | Charging availability / charging_availability | switch, config, disabled | W.state / POST …/change-availability | Operational available/out-of-order, not pause |
 

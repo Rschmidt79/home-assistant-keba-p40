@@ -114,7 +114,8 @@ config-entry and entity compatibility first.
    **KEBA KeContact P40**, or accept its discovery card.
 4. Enter `p40.local` or `192.0.2.14`, HTTPS port `8443`, the KEBA REST username and
    password. The reference P40 uses the username `admin`; an e-mail address from the
-   KEBA web interface or app is not necessarily accepted by the REST API. These are
+   KEBA web interface or app is not necessarily accepted by the REST API. Use the
+   password for the charger's own local web page, not the KEBA account. These are
    stored as standard HA config-entry credentials. JWTs stay in memory.
    HA config backups contain credentials; protect those backups.
 5. Use the device certificate SHA-256 fingerprint with CA validation disabled for
@@ -204,7 +205,9 @@ returned by diagnostics. Diagnostic output also redacts identifying information.
 Current control edits only a simple all-day ChargePointMaxProfile at stack level
 zero, with exactly one wallbox. It preserves the existing item except its current,
 refuses validity windows, complex schedules and explicit phase settings, and does
-not create OCPP-sourced profiles or change OCPP configuration. Other higher priority
+not change OCPP configuration. If the charger has no such profile, the separate
+"Create current limit profile" button (disabled by default) can create one at up to
+16 A; see [CONTROLS.md](CONTROLS.md) first, especially with an OCPP backend. Other higher priority
 profiles may further restrict effective PWM; a cap is not a promise of actual current.
 A missing/complex profile leaves the number unavailable; monitoring continues.
 

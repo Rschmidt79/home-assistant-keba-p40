@@ -41,7 +41,7 @@
       }
     },
     "error": {
-      "invalid_auth": "Authentication rejected. Check your KEBA credentials.",
+      "invalid_auth": "Login rejected. Use the username admin (not an e-mail address) and the password for the charger's own local web page, not your KEBA account password.",
       "access_denied": "Login worked, but this account is not allowed to read the P40 REST API. Try a different KEBA user (for example the administrator).",
       "cannot_connect": "Cannot connect to the P40. Check network, HTTPS port and certificate settings.",
       "wrong_device": "The serial number does not match the configured or discovered device.",
@@ -70,6 +70,9 @@
       },
       "pause_charging": {
         "name": "Pause charging"
+      },
+      "create_current_limit_profile": {
+        "name": "Create current limit profile"
       }
     },
     "switch": {

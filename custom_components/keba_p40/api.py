@@ -41,6 +41,10 @@ class AccessDenied(InvalidAuth):
     """Login succeeded but the account may not read the REST API."""
 
 
+class ControlRefused(ApiError):
+    """Local refusal before any write. The message is always a fixed literal."""
+
+
 class WrongDevice(ApiError):
     """Server identity does not match this entry."""
 
@@ -50,6 +54,7 @@ STATIC_GETS = frozenset(
     {
         "/serialnumber",
         "/v2/wallboxes",
+        "/v2/profiles",
         "/v2/profiles/chargepointmaxprofilezero",
         "/version",
         "/v2/configs/modbus",

@@ -30,7 +30,7 @@ configuration and Modbus/config write endpoints.
 ```
 
 The existing item's optional name/other fields are preserved. No phase field is
-added. No new OCPP-sourced profile is created and no OCPP settings are altered.
+added. The limit itself never creates a profile and alters no OCPP settings.
 The name “profilezero” means stack-level zero, not a zero-current request.
 
 Feedback: GET the same profile and require the actual stored cap to match the
@@ -104,6 +104,29 @@ power about 30 s after the write. Not verified: pauses longer than a couple of
 minutes, other vehicles, and the effect of `max_duration_charging_pause`. Any
 other writer of the current limit (a load controller) resumes charging, so it
 must be held back while a pause is wanted. The button stays disabled by default.
+
+## Button: Create current limit profile (unreleased)
+
+Some chargers have no baseline profile: GET returns 404 and the current limit stays
+unavailable. KEBA's OpenAPI describes POST
+`/v2/profiles/chargepointmaxprofilezero` as "Create or set". The button sends the
+payload shown for the current limit with `maxCurrentOffered` at min(16 A, observed
+`wallbox.maxCurrent`), then requires the same profile readback.
+
+- It is available only while the profile is missing, and is never run by setup or
+  polling. The checks are repeated against the charger when pressed.
+- Requires exactly one wallbox, a real 404 for the baseline, and a valid
+  GET `/v2/profiles` without any `CHARGE_POINT_MAX_PROFILE`, whatever its name, stack
+  level or active flag. Otherwise nothing is written.
+- **A charger that can deliver more than 16 A is limited to 16 A afterwards.** The
+  integration cannot raise or delete the profile; KEBA documents
+  DELETE `/v2/profiles/CPMP0`, which is not implemented here.
+- The charger stores the profile with `profileSource=OCPP`, so an OCPP backend may
+  see, replace or remove it.
+
+**Status:** the same request, sent manually with 6 A, created the profile on the
+reference charger (404 before, HTTP 200, confirmed by readback). The button itself, a
+P40 Pro and a charger managed by an OCPP backend are not verified.
 
 ## Phase switching: mapped only
 
