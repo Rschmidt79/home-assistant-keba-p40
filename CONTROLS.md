@@ -105,7 +105,7 @@ minutes, other vehicles, and the effect of `max_duration_charging_pause`. Any
 other writer of the current limit (a load controller) resumes charging, so it
 must be held back while a pause is wanted. The button stays disabled by default.
 
-## Button: Create current limit profile (unreleased)
+## Button: Create current limit profile (0.2.9b1)
 
 Some chargers have no baseline profile: GET returns 404 and the current limit stays
 unavailable. KEBA's OpenAPI describes POST

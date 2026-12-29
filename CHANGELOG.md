@@ -1,4 +1,4 @@
-# Unreleased
+# 0.2.9b1
 
 - New button "Create current limit profile" (disabled by default): on a charger that
   answers 404 for the baseline profile, it creates the all-day profile the current

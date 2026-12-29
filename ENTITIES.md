@@ -4,7 +4,7 @@ Unique IDs retain `{serial}_{key}`; for this device the prefix is `12345678_`.
 One device has identifier `(keba_p40, serial)`. Entity IDs/friendly names are not
 stable identifiers. All 33 monitoring entities from 0.2.4 retain their unique IDs. Version 0.2.5 adds
 one enabled control-result diagnostic sensor (34 monitoring entities total). Version 0.2.8
-adds the error-code sensor (35) and a disabled pause button. The next version adds a
+adds the error-code sensor (35) and a disabled pause button. Version 0.2.9b1 adds a
 disabled button that creates a missing current limit profile.
 The four existing controls are registered disabled; enable explicitly to instantiate.
 All entities use coordinator availability, and missing measurements are unavailable.
